@@ -1,0 +1,73 @@
+#pragma once
+#include "handler.hpp"
+
+inline Command create_kick_command() {
+    return Command{
+        .name = "kick",
+        .description = "Kick a member from the server",
+        .parameters = {
+            {"user",   {dpp::co_user,   "The member to kick",   true}},
+            {"reason", {dpp::co_string, "Reason for the kick",  false}}
+        },
+        .handler = [](const dpp::slashcommand_t& event) {
+            dpp::snowflake target_id = std::get<dpp::snowflake>(event.get_parameter("user"));
+
+            std::string reason = "No reason provided";
+            try {
+                reason = std::get<std::string>(event.get_parameter("reason"));
+            } catch (...) {}
+
+            event.thinking();
+
+            event.from->creator->user_get(target_id, [event, target_id, reason](const dpp::confirmation_callback_t& cb) {
+                std::string display_name = std::to_string(target_id);
+                std::string avatar_url;
+
+                if (!cb.is_error()) {
+                    const auto& u = std::get<dpp::user_identified>(cb.value);
+                    display_name = u.format_username();
+                    avatar_url   = u.get_avatar_url();
+                }
+
+                event.from->creator->guild_member_kick(
+                    event.command.guild_id,
+                    target_id,
+                    [event, display_name, avatar_url, reason](const dpp::confirmation_callback_t& kick_cb) {
+                        if (kick_cb.is_error()) {
+                            dpp::embed embed = dpp::embed()
+                                .set_color(dpp::colors::red)
+                                .set_title("Kick Failed")
+                                .set_description("Could not kick **" + display_name + "**.\n> " + kick_cb.get_error().message)
+                                .set_footer(
+                                    dpp::embed_footer()
+                                    .set_text("Wenlock Moderation")
+                                    .set_icon("https://raw.githubusercontent.com/GxOSS/.github/refs/heads/main/assets/gx_icon_colour_trans.png")
+                                )
+                                .set_timestamp(time(0));
+                            event.edit_original_response(dpp::message(event.command.channel_id, embed));
+                            return;
+                        }
+
+                        dpp::embed embed = dpp::embed()
+                            .set_color(dpp::colors::orange)
+                            .set_title("Member Kicked")
+                            .set_description("**" + display_name + "** has been kicked from the server.")
+                            .add_field("Reason", reason, false)
+                            .set_footer(
+                                dpp::embed_footer()
+                                .set_text("Wenlock Moderation")
+                                .set_icon("https://raw.githubusercontent.com/GxOSS/.github/refs/heads/main/assets/gx_icon_colour_trans.png")
+                            )
+                            .set_timestamp(time(0));
+
+                        if (!avatar_url.empty()) {
+                            embed.set_thumbnail(avatar_url);
+                        }
+
+                        event.edit_original_response(dpp::message(event.command.channel_id, embed));
+                    }
+                );
+            });
+        }
+    };
+}

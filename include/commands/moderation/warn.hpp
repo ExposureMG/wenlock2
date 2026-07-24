@@ -1,0 +1,79 @@
+#pragma once
+#include "handler.hpp"
+
+inline Command create_warn_command() {
+    return Command{
+        .name = "warn",
+        .description = "Issue a warning to a member",
+        .parameters = {
+            {"user",   {dpp::co_user,   "The member to warn",   true}},
+            {"reason", {dpp::co_string, "Reason for the warning", true}}
+        },
+        .handler = [](const dpp::slashcommand_t& event) {
+            dpp::snowflake target_id = std::get<dpp::snowflake>(event.get_parameter("user"));
+
+            std::string reason;
+            try {
+                reason = std::get<std::string>(event.get_parameter("reason"));
+            } catch (...) {
+                event.reply("Please provide a reason for the warning.");
+                return;
+            }
+
+            if (reason.empty()) {
+                event.reply("Warning reason cannot be empty.");
+                return;
+            }
+
+            event.thinking();
+
+            event.from->creator->user_get(target_id, [event, target_id, reason](const dpp::confirmation_callback_t& cb) {
+                std::string display_name = std::to_string(target_id);
+                std::string avatar_url;
+
+                if (!cb.is_error()) {
+                    const auto& u = std::get<dpp::user_identified>(cb.value);
+                    display_name = u.format_username();
+                    avatar_url   = u.get_avatar_url();
+                }
+
+                // Send the warning as a DM to the target user
+                dpp::message dm_msg;
+                dpp::embed dm_embed = dpp::embed()
+                    .set_color(dpp::colors::yellow)
+                    .set_title("You have received a warning")
+                    .set_description("You were warned in **" + event.command.guild_id.str() + "**.")
+                    .add_field("Reason", reason, false)
+                    .set_footer(
+                        dpp::embed_footer()
+                        .set_text("Wenlock Moderation")
+                        .set_icon("https://raw.githubusercontent.com/GxOSS/.github/refs/heads/main/assets/gx_icon_colour_trans.png")
+                    )
+                    .set_timestamp(time(0));
+                dm_msg.add_embed(dm_embed);
+
+                // Attempt DM — fire and forget, we don't fail if the user has DMs closed
+                event.from->creator->direct_message_create(target_id, dm_msg, [](const dpp::confirmation_callback_t&) {});
+
+                // Reply in channel
+                dpp::embed embed = dpp::embed()
+                    .set_color(dpp::colors::yellow)
+                    .set_title("Member Warned")
+                    .set_description("**" + display_name + "** has been issued a warning.")
+                    .add_field("Reason", reason, false)
+                    .set_footer(
+                        dpp::embed_footer()
+                        .set_text("Wenlock Moderation")
+                        .set_icon("https://raw.githubusercontent.com/GxOSS/.github/refs/heads/main/assets/gx_icon_colour_trans.png")
+                    )
+                    .set_timestamp(time(0));
+
+                if (!avatar_url.empty()) {
+                    embed.set_thumbnail(avatar_url);
+                }
+
+                event.edit_original_response(dpp::message(event.command.channel_id, embed));
+            });
+        }
+    };
+}

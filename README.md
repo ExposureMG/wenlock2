@@ -1,10 +1,17 @@
 # wenlock2
 
-c++ discord bot
+multipurpose c++ discord bot
 
-PhoneDB Scraper and Captcha Verification
+- moderation
+- ban / appeals system
+- automod
+- reaction roles
+- logging
+- gsmarena and phonedb scraping
+- captcha verification
+- enable / disable all features
 
-Captcha depends on [wenlock2-server](https://github.com/ExposureMG/wenlock2-server)
+Captcha and Appeals depend on [wenlock2-server](https://github.com/ExposureMG/wenlock2-server)
 
 ## Dependencies
 
