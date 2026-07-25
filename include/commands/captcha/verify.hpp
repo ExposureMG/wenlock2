@@ -5,7 +5,7 @@
 #include <dpp/json.h>
 #include <mutex>
 
-inline Command create_captcha_verify_command(SQLite::Database& db, std::mutex& db_mutex) {
+inline Command create_captcha_verify_command(Database& db, std::mutex& db_mutex) {
     return Command{
         .name = "verify",
         .description = "Get your personal CAPTCHA link and verify access",

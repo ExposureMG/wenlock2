@@ -2,7 +2,7 @@
 #include "handler.hpp"
 #include "integrations/database.hpp"
 
-extern SQLite::Database& get_db();
+extern Database& get_db();
 
 inline Command create_enable_command() {
     return Command{

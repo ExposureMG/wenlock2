@@ -22,7 +22,8 @@ struct Command {
 class CommandManager {
 public:
     void add_command(Command cmd);
-    void register_commands(dpp::cluster &bot, dpp::snowflake default_guild = 0);
+    void register_commands(dpp::cluster &bot, dpp::snowflake default_guild = 0,
+                           dpp::command_completion_event_t callback = nullptr);
     void handle_command(const dpp::slashcommand_t &event);
     void reply(const dpp::message &msg, const dpp::slashcommand_t &event) const;
 

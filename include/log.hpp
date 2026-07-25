@@ -24,7 +24,7 @@ public:
   }
 
   static void Shutdown() {
-    spdlog::drop("GxBuild3");
+    spdlog::drop("wenlock2");
     s_Logger.reset();
   }
 
@@ -32,6 +32,12 @@ public:
   static void Trace(spdlog::format_string_t<Args...> fmt, Args &&...args) {
     assert(s_Logger && "Log::Init() not called");
     s_Logger->trace(fmt, std::forward<Args>(args)...);
+  }
+
+  template <typename... Args>
+  static void Debug(spdlog::format_string_t<Args...> fmt, Args &&...args) {
+    assert(s_Logger && "Log::Init() not called");
+    s_Logger->debug(fmt, std::forward<Args>(args)...);
   }
 
   template <typename... Args>

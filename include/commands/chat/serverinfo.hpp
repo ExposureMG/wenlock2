@@ -5,7 +5,7 @@
 #include <ctime>
 #include <string>
 
-extern SQLite::Database& get_db();
+extern Database& get_db();
 
 inline Command create_serverinfo_command() {
     return Command{

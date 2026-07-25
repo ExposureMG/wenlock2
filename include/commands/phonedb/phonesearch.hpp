@@ -5,7 +5,7 @@
 #include "integrations/scraper.hpp"
 #include <sstream>
 
-extern SQLite::Database& get_db();
+extern Database& get_db();
 
 // PhoneDB pagination stride (devices per page)
 static constexpr int PHONEDB_PAGE_STRIDE = 29;
@@ -66,7 +66,7 @@ inline Command create_phone_search_command() {
                 }
             };
 
-            // ── Paginated search loop ─────────────────────────────────────────
+            //  Paginated search loop 
             // Fetch up to PHONEDB_MAX_PAGES pages.
             // Only advance to the next page when the current accumulated set
             // still contains zero valid device entries.
@@ -86,7 +86,7 @@ inline Command create_phone_search_command() {
                 if (!devices.empty()) break;
             }
 
-            // ─────────────────────────────────────────────────────────────────
+            // 
 
             if (devices.empty()) {
                 dpp::embed embed = dpp::embed()

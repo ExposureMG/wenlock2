@@ -40,4 +40,6 @@ WORKDIR /app
 COPY --from=builder /app/build/wenlock /app/wenlock
 COPY --from=builder /app/.env* /app/
 
+EXPOSE 80 443
+
 CMD ["/app/wenlock"]

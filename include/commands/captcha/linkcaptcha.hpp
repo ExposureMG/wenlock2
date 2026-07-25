@@ -4,7 +4,7 @@
 #include <dpp/dpp.h>
 #include <mutex>
 
-inline Command create_linkcaptcha_command(SQLite::Database& db, std::mutex& db_mutex) {
+inline Command create_linkcaptcha_command(Database& db, std::mutex& db_mutex) {
     return Command{
         .name = "linkcaptcha",
         .description = "Set the captcha verification channel and role for this server",

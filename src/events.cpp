@@ -8,13 +8,14 @@
 #include <mutex>
 
 // Shared database accessor defined in main.cpp
-extern SQLite::Database& get_db();
+extern Database& get_db();
 
 void register_events(dpp::cluster& bot, CommandManager& cmd_manager,
                      std::mutex& db_mutex) {
 
     //  Ready 
-    bot.on_ready([](const dpp::ready_t&) {
+    bot.on_ready([&bot](const dpp::ready_t&) {
+        bot.set_presence(dpp::presence(dpp::ps_online, dpp::at_game, "with his dih"));
         Log::Info("Bot is online. Commands are NOT being registered (use --register).");
     });
 

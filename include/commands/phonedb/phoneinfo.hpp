@@ -4,7 +4,7 @@
 #include "integrations/phonedb.hpp"
 #include <algorithm>
 
-extern SQLite::Database& get_db();
+extern Database& get_db();
 
 inline Command create_phone_info_command() {
     return Command{

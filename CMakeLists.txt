@@ -34,12 +34,6 @@ FetchContent_Declare(
 )
 
 FetchContent_Declare(
-    SQLiteCpp
-    GIT_REPOSITORY https://github.com/SRombauts/SQLiteCpp.git
-    GIT_TAG        master
-)
-
-FetchContent_Declare(
     zlib
     GIT_REPOSITORY https://github.com/madler/zlib.git
     GIT_TAG        v1.3.1
@@ -83,13 +77,14 @@ FetchContent_Declare(
 # Order matters: build dependencies first
 FetchContent_MakeAvailable(zlib openssl)
 FetchContent_MakeAvailable(libxml2 curl)
-FetchContent_MakeAvailable(dpp spdlog SQLiteCpp)
+FetchContent_MakeAvailable(dpp spdlog)
 
 add_executable(${PROJECT_NAME}
     src/main.cpp
     src/events.cpp
     src/handler.cpp
     src/log.cpp
+    src/api.cpp
     src/integrations/phonedb.cpp
     src/integrations/scraper.cpp
     src/integrations/database.cpp
@@ -99,8 +94,6 @@ add_executable(${PROJECT_NAME}
 target_link_libraries(${PROJECT_NAME} PRIVATE
     dpp
     spdlog::spdlog
-    SQLiteCpp
-    sqlite3
     pthread
     dl
     zlibstatic

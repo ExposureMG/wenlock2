@@ -7,7 +7,7 @@
 #include <sstream>
 #include <string>
 
-extern SQLite::Database& get_db();
+extern Database& get_db();
 
 // Track bot startup time
 static const std::time_t BOT_START_TIME = std::time(nullptr);
