@@ -13,8 +13,6 @@
 #include "commands/moderation/warn.hpp"
 #include "commands/moderation/case.hpp"
 #include "commands/moderation/role.hpp"
-#include "commands/settings/enable.hpp"
-#include "commands/settings/disable.hpp"
 #include "commands/settings/features.hpp"
 #include "commands/settings/log.hpp"
 #include "events.hpp"
@@ -75,8 +73,6 @@ static void add_all_commands(CommandManager& mgr, Database& db,
     mgr.add_command(create_role_command());
 
     // Settings
-    mgr.add_command(create_enable_command());
-    mgr.add_command(create_disable_command());
     mgr.add_command(create_features_command());
     mgr.add_command(create_log_command());
 }

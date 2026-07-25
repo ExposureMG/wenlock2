@@ -63,11 +63,41 @@ inline Command create_warn_command() {
                 // Attempt DM — fire and forget, we don't fail if the user has DMs closed
                 event.owner->direct_message_create(target_id, dm_msg, [](const dpp::confirmation_callback_t&) {});
 
+                // Record case in database
+                auto& db = get_db();
+                int64_t case_id = add_mod_case(
+                    event.command.guild_id,
+                    "warn",
+                    target_id,
+                    event.command.usr.id,
+                    reason,
+                    "",
+                    db
+                );
+
+                // Dispatch modlog if enabled
+                dpp::snowflake log_channel = get_log_channel(event.command.guild_id, "modlogs", db);
+                if (log_channel != 0) {
+                    dpp::embed log_embed = dpp::embed()
+                        .set_color(dpp::colors::yellow)
+                        .set_title("Member Warned (Case #" + std::to_string(case_id) + ")")
+                        .set_description("**Target:** <@" + target_id.str() + ">\n"
+                                         "**Moderator:** <@" + event.command.usr.id.str() + ">\n"
+                                         "**Reason:** " + reason)
+                        .set_footer(
+                            dpp::embed_footer()
+                            .set_text("Wenlock Modlogs")
+                            .set_icon("https://raw.githubusercontent.com/GxOSS/.github/refs/heads/main/assets/gx_icon_colour_trans.png")
+                        )
+                        .set_timestamp(time(0));
+                    event.owner->message_create(dpp::message(log_channel, log_embed));
+                }
+
                 // Reply in channel
                 dpp::embed embed = dpp::embed()
                     .set_color(dpp::colors::yellow)
                     .set_title("Member Warned")
-                    .set_description("**" + display_name + "** has been issued a warning.")
+                    .set_description("**" + display_name + "** has been issued a warning (Case **#" + std::to_string(case_id) + "**).")
                     .add_field("Reason", reason, false)
                     .set_footer(
                         dpp::embed_footer()

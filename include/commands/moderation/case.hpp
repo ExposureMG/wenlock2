@@ -158,6 +158,21 @@ inline Command create_case_command() {
                 return;
             }
 
+            dpp::snowflake log_channel = get_log_channel(event.command.guild_id, "modlogs", db);
+            if (log_channel != 0) {
+                dpp::embed log_embed = dpp::embed()
+                    .set_color(dpp::colors::orange)
+                    .set_title("Moderation Case Deleted")
+                    .set_description("Case **#" + std::to_string(case_id) + "** was deleted by <@" + event.command.usr.id.str() + ">.")
+                    .set_footer(
+                        dpp::embed_footer()
+                        .set_text("Wenlock Modlogs")
+                        .set_icon("https://raw.githubusercontent.com/GxOSS/.github/refs/heads/main/assets/gx_icon_colour_trans.png")
+                    )
+                    .set_timestamp(time(0));
+                event.owner->message_create(dpp::message(log_channel, log_embed));
+            }
+
             dpp::embed embed = dpp::embed()
                 .set_color(dpp::colors::green)
                 .set_title("Case Deleted")

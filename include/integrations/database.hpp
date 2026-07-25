@@ -29,7 +29,6 @@ struct GuildSettings {
 
     // General
     std::string    prefix{"!"};
-    dpp::snowflake log_channel{0};
     dpp::snowflake welcome_channel{0};
 
     // Feature flags (maps 1:1 to command folders)
@@ -40,13 +39,18 @@ struct GuildSettings {
     bool feat_phone      {false};
     bool feat_automod    {false};
 
-    // Log flags bitmask (stored as a single INTEGER column)
-    int  log_flags{0};
+    // Log channel IDs (if non-zero, category is enabled)
+    dpp::snowflake modlog_channel   {0};
+    dpp::snowflake chatlog_channel  {0};
+    dpp::snowflake otherlog_channel {0};
 
     // Captcha config (used when feat_captcha = true)
     dpp::snowflake captcha_channel{0};
     dpp::snowflake captcha_role{0};
     dpp::snowflake captcha_message{0};
+
+    // Ban Appeals channel ID
+    dpp::snowflake appeal_channel{0};
 };
 
 // Register a guild (INSERT OR IGNORE). Returns true if newly inserted.
@@ -67,19 +71,19 @@ void set_feature(dpp::snowflake guild_id, const std::string& feature,
 bool get_feature(dpp::snowflake guild_id, const std::string& feature,
                  Database& db);
 
-//  Log flags 
+void set_welcome_channel(dpp::snowflake guild_id, dpp::snowflake channel_id, Database& db);
+dpp::snowflake get_welcome_channel(dpp::snowflake guild_id, Database& db);
 
-constexpr int LOG_FLAG_MODLOGS   = 1 << 0; // bit 0 — moderation action logs
-constexpr int LOG_FLAG_CHATLOGS  = 1 << 1; // bit 1 — chat / message logs
-constexpr int LOG_FLAG_OTHERLOGS = 1 << 2; // bit 2 — other / miscellaneous logs
+//  Log channels 
 
-void set_log_flag(dpp::snowflake guild_id, int flag_bit, bool enabled,
-                  Database& db);
+void set_log_channel(dpp::snowflake guild_id, const std::string& category,
+                       dpp::snowflake channel_id, Database& db);
 
-int get_log_flags(dpp::snowflake guild_id, Database& db);
+dpp::snowflake get_log_channel(dpp::snowflake guild_id, const std::string& category,
+                                Database& db);
 
-inline bool has_log_flag(int log_flags, int flag_bit) {
-    return (log_flags & flag_bit) != 0;
+inline bool is_log_enabled(dpp::snowflake channel_id) {
+    return channel_id != 0;
 }
 
 //  Captcha config 
@@ -124,3 +128,22 @@ std::vector<ModerationCase> get_guild_mod_cases(dpp::snowflake guild_id,
                                                  dpp::snowflake target_id = 0);
 
 bool delete_mod_case(dpp::snowflake guild_id, int64_t case_id, Database& db);
+
+//  Ban Appeals 
+
+void set_appeal_channel(dpp::snowflake guild_id, dpp::snowflake channel_id, Database& db);
+dpp::snowflake get_appeal_channel(dpp::snowflake guild_id, Database& db);
+
+struct BanAppeal {
+    int64_t        case_id{0};
+    dpp::snowflake target_id{0};
+    std::string    statement;
+    std::string    status{"pending"}; // "pending", "accepted", "declined"
+    std::string    created_at;
+};
+
+void create_appeal_table(dpp::snowflake guild_id, Database& db);
+bool has_ban_appeal(dpp::snowflake guild_id, int64_t case_id, Database& db);
+bool add_ban_appeal(dpp::snowflake guild_id, int64_t case_id, dpp::snowflake target_id, const std::string& statement, Database& db);
+bool update_appeal_status(dpp::snowflake guild_id, int64_t case_id, const std::string& status, Database& db);
+std::optional<BanAppeal> get_ban_appeal(dpp::snowflake guild_id, int64_t case_id, Database& db);

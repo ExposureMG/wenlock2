@@ -264,6 +264,58 @@ static bool check_user_guild_permission(const std::string& user_id_str, dpp::sno
     return false;
 }
 
+static nlohmann::json fetch_guild_channels(dpp::snowflake guild_id) {
+    std::string bot_token = dotenv::getenv("TOKEN");
+    if (bot_token.empty()) return nlohmann::json::array();
+
+    CURL* curl = curl_easy_init();
+    if (!curl) return nlohmann::json::array();
+
+    struct curl_slist* headers = nullptr;
+    headers = curl_slist_append(headers, ("Authorization: Bot " + bot_token).c_str());
+
+    std::string resp_str;
+    std::string url = "https://discord.com/api/v10/guilds/" + std::to_string(guild_id) + "/channels";
+
+    curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
+    curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
+
+    auto write_cb = [](void* contents, size_t size, size_t nmemb, void* userp) -> size_t {
+        size_t total_size = size * nmemb;
+        static_cast<std::string*>(userp)->append(static_cast<char*>(contents), total_size);
+        return total_size;
+    };
+
+    curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, +write_cb);
+    curl_easy_setopt(curl, CURLOPT_WRITEDATA, &resp_str);
+    curl_easy_setopt(curl, CURLOPT_TIMEOUT, 5L);
+
+    CURLcode res = curl_easy_perform(curl);
+    curl_slist_free_all(headers);
+    curl_easy_cleanup(curl);
+
+    if (res == CURLE_OK) {
+        try {
+            auto j = nlohmann::json::parse(resp_str);
+            if (j.is_array()) {
+                nlohmann::json channels = nlohmann::json::array();
+                for (const auto& item : j) {
+                    nlohmann::json chan = {
+                        {"id", item.value("id", "")},
+                        {"name", item.value("name", "")},
+                        {"type", item.value("type", 0)},
+                        {"position", item.value("position", 0)},
+                        {"parent_id", item.value("parent_id", "")}
+                    };
+                    channels.push_back(chan);
+                }
+                return channels;
+            }
+        } catch (...) {}
+    }
+    return nlohmann::json::array();
+}
+
 //  HTTP Server Handler 
 
 struct HttpRequest {
@@ -364,6 +416,13 @@ static void handle_client_connection(int client_fd, dpp::cluster& bot, Database&
         return;
     }
 
+    // GET /auth/check/*
+    if (req.path.rfind("/auth/check/", 0) == 0) {
+        send_http_response(client_fd, 200, "text/plain", "verified");
+        close(client_fd);
+        return;
+    }
+
     // GET /api/me
     if (req.method == "GET" && req.path == "/api/me") {
         std::string token = req.get_token();
@@ -374,6 +433,269 @@ static void handle_client_connection(int client_fd, dpp::cluster& bot, Database&
             nlohmann::json j = {{"user_id", user_id}, {"authenticated", true}};
             send_http_response(client_fd, 200, "application/json", j.dump());
         }
+        close(client_fd);
+        return;
+    }
+
+    // Routes: /api/guilds/:guild_id/channels
+    if (req.path.rfind("/api/guilds/", 0) == 0 && req.path.find("/channels") != std::string::npos) {
+        size_t start = 12; // length of "/api/guilds/"
+        size_t end = req.path.find("/channels", start);
+        std::string guild_id_str = req.path.substr(start, end - start);
+        dpp::snowflake guild_id(guild_id_str);
+
+        std::string token = req.get_token();
+        std::string user_id = authenticate_request_token(token);
+
+        if (user_id.empty()) {
+            send_http_response(client_fd, 401, "application/json", "{\"error\":\"Unauthorized\"}");
+            close(client_fd);
+            return;
+        }
+
+        if (!check_user_guild_permission(user_id, guild_id)) {
+            send_http_response(client_fd, 403, "application/json", "{\"error\":\"Forbidden: Manage Server permission required\"}");
+            close(client_fd);
+            return;
+        }
+
+        if (req.method == "GET") {
+            auto channels = fetch_guild_channels(guild_id);
+            nlohmann::json resp = {
+                {"guild_id", std::to_string(guild_id)},
+                {"channels", channels}
+            };
+            send_http_response(client_fd, 200, "application/json", resp.dump());
+        } else {
+            send_http_response(client_fd, 405, "application/json", "{\"error\":\"Method Not Allowed\"}");
+        }
+
+        close(client_fd);
+        return;
+    }
+
+    // Routes: /api/guilds/:guild_id/logs
+    if (req.path.rfind("/api/guilds/", 0) == 0 && req.path.find("/logs") != std::string::npos) {
+        size_t start = 12;
+        size_t end = req.path.find("/logs", start);
+        std::string guild_id_str = req.path.substr(start, end - start);
+        dpp::snowflake guild_id(guild_id_str);
+
+        std::string token = req.get_token();
+        std::string user_id = authenticate_request_token(token);
+
+        if (user_id.empty()) {
+            send_http_response(client_fd, 401, "application/json", "{\"error\":\"Unauthorized\"}");
+            close(client_fd);
+            return;
+        }
+
+        if (!check_user_guild_permission(user_id, guild_id)) {
+            send_http_response(client_fd, 403, "application/json", "{\"error\":\"Forbidden: Manage Server permission required\"}");
+            close(client_fd);
+            return;
+        }
+
+        if (req.method == "GET") {
+            std::optional<GuildSettings> gs;
+            {
+                std::lock_guard<std::mutex> lock(db_mutex);
+                init_guild(guild_id, db);
+                gs = get_guild_settings(guild_id, db);
+            }
+
+            nlohmann::json logs = {
+                {"modlog_channel",   gs ? gs->modlog_channel.str()   : "0"},
+                {"chatlog_channel",  gs ? gs->chatlog_channel.str()  : "0"},
+                {"otherlog_channel", gs ? gs->otherlog_channel.str() : "0"},
+                {"welcome_channel",  gs ? gs->welcome_channel.str()  : "0"},
+                {"appeal_channel",   gs ? gs->appeal_channel.str()   : "0"}
+            };
+
+            nlohmann::json resp = {
+                {"guild_id", std::to_string(guild_id)},
+                {"logs", logs}
+            };
+            send_http_response(client_fd, 200, "application/json", resp.dump());
+
+        } else if (req.method == "POST") {
+            try {
+                auto body_j = nlohmann::json::parse(req.body);
+                {
+                    std::lock_guard<std::mutex> lock(db_mutex);
+                    init_guild(guild_id, db);
+
+                    if (body_j.contains("category") && body_j.contains("channel_id")) {
+                        std::string cat = body_j["category"].get<std::string>();
+                        dpp::snowflake cid(body_j["channel_id"].get<std::string>());
+                        if (cat == "welcome" || cat == "welcomer") {
+                            set_welcome_channel(guild_id, cid, db);
+                        } else if (cat == "appeal" || cat == "appeals") {
+                            set_appeal_channel(guild_id, cid, db);
+                        } else {
+                            set_log_channel(guild_id, cat, cid, db);
+                        }
+                    }
+                    if (body_j.contains("modlog_channel")) {
+                        dpp::snowflake cid(body_j["modlog_channel"].get<std::string>());
+                        set_log_channel(guild_id, "modlogs", cid, db);
+                    }
+                    if (body_j.contains("chatlog_channel")) {
+                        dpp::snowflake cid(body_j["chatlog_channel"].get<std::string>());
+                        set_log_channel(guild_id, "chatlogs", cid, db);
+                    }
+                    if (body_j.contains("otherlog_channel")) {
+                        dpp::snowflake cid(body_j["otherlog_channel"].get<std::string>());
+                        set_log_channel(guild_id, "otherlogs", cid, db);
+                    }
+                    if (body_j.contains("welcome_channel")) {
+                        dpp::snowflake cid(body_j["welcome_channel"].get<std::string>());
+                        set_welcome_channel(guild_id, cid, db);
+                    }
+                    if (body_j.contains("appeal_channel")) {
+                        dpp::snowflake cid(body_j["appeal_channel"].get<std::string>());
+                        set_appeal_channel(guild_id, cid, db);
+                    }
+                }
+
+                std::optional<GuildSettings> gs;
+                {
+                    std::lock_guard<std::mutex> lock(db_mutex);
+                    gs = get_guild_settings(guild_id, db);
+                }
+
+                nlohmann::json logs = {
+                    {"modlog_channel",   gs ? gs->modlog_channel.str()   : "0"},
+                    {"chatlog_channel",  gs ? gs->chatlog_channel.str()  : "0"},
+                    {"otherlog_channel", gs ? gs->otherlog_channel.str() : "0"},
+                    {"welcome_channel",  gs ? gs->welcome_channel.str()  : "0"},
+                    {"appeal_channel",   gs ? gs->appeal_channel.str()   : "0"}
+                };
+
+                nlohmann::json resp = {
+                    {"success", true},
+                    {"guild_id", std::to_string(guild_id)},
+                    {"logs", logs}
+                };
+                send_http_response(client_fd, 200, "application/json", resp.dump());
+
+            } catch (const std::exception& e) {
+                send_http_response(client_fd, 400, "application/json", "{\"error\":\"Invalid JSON body\"}");
+            }
+        } else {
+            send_http_response(client_fd, 405, "application/json", "{\"error\":\"Method Not Allowed\"}");
+        }
+
+        close(client_fd);
+        return;
+    }
+
+    // Routes: /api/guilds/:guild_id/appeal
+    if (req.path.rfind("/api/guilds/", 0) == 0 && req.path.find("/appeal") != std::string::npos) {
+        size_t start = 12;
+        size_t end = req.path.find("/appeal", start);
+        std::string guild_id_str = req.path.substr(start, end - start);
+        dpp::snowflake guild_id(guild_id_str);
+
+        if (req.method != "POST") {
+            send_http_response(client_fd, 405, "application/json", "{\"error\":\"Method Not Allowed\"}");
+            close(client_fd);
+            return;
+        }
+
+        try {
+            auto body_j = nlohmann::json::parse(req.body);
+            if (!body_j.contains("case_id") || !body_j.contains("statement")) {
+                send_http_response(client_fd, 400, "application/json", "{\"error\":\"Missing required fields: case_id and statement\"}");
+                close(client_fd);
+                return;
+            }
+
+            int64_t case_id = body_j["case_id"].is_number() ? body_j["case_id"].get<int64_t>() : std::stoll(body_j["case_id"].get<std::string>());
+            std::string statement = body_j["statement"].get<std::string>();
+
+            dpp::snowflake appeal_chan = 0;
+            std::optional<ModerationCase> mod_case;
+            bool already_appealed = false;
+
+            {
+                std::lock_guard<std::mutex> lock(db_mutex);
+                init_guild(guild_id, db);
+                appeal_chan = get_appeal_channel(guild_id, db);
+                mod_case = get_mod_case(guild_id, case_id, db);
+                already_appealed = has_ban_appeal(guild_id, case_id, db);
+            }
+
+            if (appeal_chan == 0) {
+                send_http_response(client_fd, 400, "application/json", "{\"error\":\"Ban appeals channel is not configured for this server.\"}");
+                close(client_fd);
+                return;
+            }
+
+            if (!mod_case.has_value() || mod_case->action != "ban") {
+                send_http_response(client_fd, 400, "application/json", "{\"error\":\"Invalid ban case ID or specified case is not a ban.\"}");
+                close(client_fd);
+                return;
+            }
+
+            if (already_appealed) {
+                send_http_response(client_fd, 400, "application/json", "{\"error\":\"An appeal has already been submitted for this ban case.\"}");
+                close(client_fd);
+                return;
+            }
+
+            {
+                std::lock_guard<std::mutex> lock(db_mutex);
+                add_ban_appeal(guild_id, case_id, mod_case->target_id, statement, db);
+            }
+
+            dpp::embed embed = dpp::embed()
+                .set_color(dpp::colors::yellow)
+                .set_title("🔨 Ban Appeal — Case #" + std::to_string(case_id))
+                .set_description("A ban appeal statement has been submitted.")
+                .add_field("Appellant", "<@" + mod_case->target_id.str() + "> (`" + mod_case->target_id.str() + "`)", false)
+                .add_field("Original Ban Reason", mod_case->reason.empty() ? "*[No reason provided]*" : mod_case->reason, false)
+                .add_field("Appeal Statement", statement, false)
+                .set_footer(
+                    dpp::embed_footer()
+                    .set_text("Case #" + std::to_string(case_id) + " • Wenlock Ban Appeals")
+                    .set_icon("https://raw.githubusercontent.com/GxOSS/.github/refs/heads/main/assets/gx_icon_colour_trans.png")
+                )
+                .set_timestamp(time(0));
+
+            dpp::message msg(appeal_chan, embed);
+
+            dpp::component accept_btn, decline_btn;
+            accept_btn.set_type(dpp::cot_button)
+                      .set_label("Accept Appeal")
+                      .set_style(dpp::cos_success)
+                      .set_id("appeal_accept_" + std::to_string(case_id) + "_" + mod_case->target_id.str());
+
+            decline_btn.set_type(dpp::cot_button)
+                       .set_label("Decline Appeal")
+                       .set_style(dpp::cos_danger)
+                       .set_id("appeal_decline_" + std::to_string(case_id) + "_" + mod_case->target_id.str());
+
+            msg.add_component(
+                dpp::component()
+                    .set_type(dpp::cot_action_row)
+                    .add_component(accept_btn)
+                    .add_component(decline_btn)
+            );
+
+            bot.message_create(msg);
+
+            nlohmann::json resp = {
+                {"success", true},
+                {"case_id", case_id},
+                {"message", "Ban appeal submitted successfully."}
+            };
+            send_http_response(client_fd, 200, "application/json", resp.dump());
+
+        } catch (const std::exception& e) {
+            send_http_response(client_fd, 400, "application/json", "{\"error\":\"Invalid request body or parameters\"}");
+        }
+
         close(client_fd);
         return;
     }
@@ -417,9 +739,16 @@ static void handle_client_connection(int client_fd, dpp::cluster& bot, Database&
                 {"automod",    gs ? gs->feat_automod    : false}
             };
 
+            nlohmann::json logs = {
+                {"modlog_channel",   gs ? gs->modlog_channel.str()   : "0"},
+                {"chatlog_channel",  gs ? gs->chatlog_channel.str()  : "0"},
+                {"otherlog_channel", gs ? gs->otherlog_channel.str() : "0"}
+            };
+
             nlohmann::json resp = {
                 {"guild_id", std::to_string(guild_id)},
-                {"features", features}
+                {"features", features},
+                {"logs", logs}
             };
             send_http_response(client_fd, 200, "application/json", resp.dump());
 
@@ -441,6 +770,14 @@ static void handle_client_connection(int client_fd, dpp::cluster& bot, Database&
                             }
                         }
                     }
+                    if (body_j.contains("logs") && body_j["logs"].is_object()) {
+                        for (auto& [cat, val] : body_j["logs"].items()) {
+                            if (val.is_string()) {
+                                dpp::snowflake cid(val.get<std::string>());
+                                set_log_channel(guild_id, cat, cid, db);
+                            }
+                        }
+                    }
                 }
 
                 // Return updated state
@@ -459,10 +796,17 @@ static void handle_client_connection(int client_fd, dpp::cluster& bot, Database&
                     {"automod",    gs ? gs->feat_automod    : false}
                 };
 
+                nlohmann::json logs = {
+                    {"modlog_channel",   gs ? gs->modlog_channel.str()   : "0"},
+                    {"chatlog_channel",  gs ? gs->chatlog_channel.str()  : "0"},
+                    {"otherlog_channel", gs ? gs->otherlog_channel.str() : "0"}
+                };
+
                 nlohmann::json resp = {
                     {"success", true},
                     {"guild_id", std::to_string(guild_id)},
-                    {"features", features}
+                    {"features", features},
+                    {"logs", logs}
                 };
                 send_http_response(client_fd, 200, "application/json", resp.dump());
 

@@ -8,10 +8,9 @@
 inline Command create_captcha_verify_command(Database& db, std::mutex& db_mutex) {
     return Command{
         .name = "verify",
-        .description = "Get your personal CAPTCHA link and verify access",
+        .description = "Get your personal CAPTCHA verification link",
         .parameters = {},
         .handler = [&db, &db_mutex](const dpp::slashcommand_t& event) {
-            // Feature flag check
             {
                 std::lock_guard<std::mutex> lock(db_mutex);
                 if (!get_feature(event.command.guild_id, "captcha", db)) {
@@ -22,7 +21,6 @@ inline Command create_captcha_verify_command(Database& db, std::mutex& db_mutex)
                 }
             }
 
-            // Fetch config under lock — quick read, released immediately
             CaptchaConfig config;
             {
                 std::lock_guard<std::mutex> lock(db_mutex);
@@ -45,37 +43,29 @@ inline Command create_captcha_verify_command(Database& db, std::mutex& db_mutex)
             }
 
             std::string user_id_str = std::to_string(event.command.usr.id);
-            std::string url = "http://wenlock2-server:8080/create-session/" + user_id_str;
+            std::string captcha_url = "https://wenlock.zapto.org/verify/" + user_id_str;
 
-            event.owner->request(url, dpp::m_post, [event](const dpp::http_request_completion_t& res) {
-                if (res.status != 200) {
-                    event.reply(dpp::message(
-                        "❌ Error connecting to server."
-                    ).set_flags(dpp::m_ephemeral));
-                    return;
-                }
+            dpp::message msg;
+            msg.set_content(
+                "🔗 **CAPTCHA Verification**\n"
+                "Complete your CAPTCHA & Discord authentication using the link below, then click the **Check** button to unlock server access:\n" +
+                captcha_url
+            );
+            msg.set_flags(dpp::m_ephemeral);
 
-                auto json_data = nlohmann::json::parse(res.body);
-                std::string captcha_url = json_data["url"];
+            dpp::component check_button;
+            check_button.set_type(dpp::cot_button)
+                        .set_label("Check")
+                        .set_style(dpp::cos_success)
+                        .set_id("verify_check_button");
 
-                dpp::message msg;
-                msg.set_content("🔗 **CAPTCHA Verification**\nComplete your CAPTCHA using the link below, then click the **Check** button to unlock server access:\n" + captcha_url);
-                msg.set_flags(dpp::m_ephemeral);
+            msg.add_component(
+                dpp::component()
+                    .set_type(dpp::cot_action_row)
+                    .add_component(check_button)
+            );
 
-                dpp::component check_button;
-                check_button.set_type(dpp::cot_button)
-                            .set_label("Check")
-                            .set_style(dpp::cos_success)
-                            .set_id("verify_check_button");
-
-                msg.add_component(
-                    dpp::component()
-                        .set_type(dpp::cot_action_row)
-                        .add_component(check_button)
-                );
-
-                event.reply(msg);
-            });
+            event.reply(msg);
         }
     };
 }
