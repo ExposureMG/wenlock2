@@ -12,9 +12,17 @@ inline Command create_warn_command() {
             {"user",   {dpp::co_user,   "The member to warn",   true}},
             {"reason", {dpp::co_string, "Reason for the warning", true}}
         },
+        .default_permissions = dpp::p_moderate_members,
         .handler = [](const dpp::slashcommand_t& event) {
             if (!get_feature(event.command.guild_id, "moderation", get_db())) {
                 event.reply(dpp::message("❌ The **moderation** feature is disabled on this server.").set_flags(dpp::m_ephemeral));
+                return;
+            }
+
+            auto perms = event.command.get_resolved_permission(event.command.usr.id);
+            if (!perms.can(dpp::p_moderate_members) && !perms.can(dpp::p_kick_members) &&
+                !perms.can(dpp::p_ban_members) && !perms.can(dpp::p_administrator)) {
+                event.reply(dpp::message("❌ You need Moderation permissions to use `/warn`.").set_flags(dpp::m_ephemeral));
                 return;
             }
 
@@ -45,7 +53,6 @@ inline Command create_warn_command() {
                     avatar_url   = u.get_avatar_url();
                 }
 
-                // Send the warning as a DM to the target user
                 dpp::message dm_msg;
                 dpp::embed dm_embed = dpp::embed()
                     .set_color(dpp::colors::yellow)
@@ -60,10 +67,8 @@ inline Command create_warn_command() {
                     .set_timestamp(time(0));
                 dm_msg.add_embed(dm_embed);
 
-                // Attempt DM — fire and forget, we don't fail if the user has DMs closed
                 event.owner->direct_message_create(target_id, dm_msg, [](const dpp::confirmation_callback_t&) {});
 
-                // Record case in database
                 auto& db = get_db();
                 int64_t case_id = add_mod_case(
                     event.command.guild_id,
@@ -75,7 +80,6 @@ inline Command create_warn_command() {
                     db
                 );
 
-                // Dispatch modlog if enabled
                 dpp::snowflake log_channel = get_log_channel(event.command.guild_id, "modlogs", db);
                 if (log_channel != 0) {
                     dpp::embed log_embed = dpp::embed()
@@ -93,7 +97,6 @@ inline Command create_warn_command() {
                     event.owner->message_create(dpp::message(log_channel, log_embed));
                 }
 
-                // Reply in channel
                 dpp::embed embed = dpp::embed()
                     .set_color(dpp::colors::yellow)
                     .set_title("Member Warned")

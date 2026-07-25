@@ -7,22 +7,24 @@ multipurpose c++ discord bot
 - automod
 - reaction roles
 - logging
-- gsmarena and phonedb scraping
+- advanced scraper engine
 - captcha verification
-- enable / disable all features
+- rqlite integration
 
-Captcha and Appeals depend on [wenlock2-server](https://github.com/ExposureMG/wenlock2-server)
+Depends on [wenlock2-compose](https://github.com/ExposureMG/wenlock2-compose)
 
-## Dependencies
+## Dev Dependencies
 
 - D++
 - Libxml2 (XML/HTML Parsing)
-- Libcurl (REST)
-- SQLite3
+- Libcurl-impersonate (REST)
+
+## Docker Dependencies
+
+- Rqlite
+- Flaresolverr
 
 
 ## Download / Deploy
 
 Docker images available [here](https://hub.docker.com/repository/docker/exposuremg9936/wenlock2)
-
-Designed to be used with [wenlock2-compose](https://github.com/ExposureMG/wenlock2-compose)

@@ -2,7 +2,6 @@
 #include "../../handler.hpp"
 #include "../../integrations/database.hpp"
 #include <dpp/dpp.h>
-#include <dpp/json.h>
 #include <mutex>
 
 inline Command create_captcha_verify_command(Database& db, std::mutex& db_mutex) {
@@ -30,7 +29,7 @@ inline Command create_captcha_verify_command(Database& db, std::mutex& db_mutex)
             if (config.channel_id == 0) {
                 event.reply(dpp::message(
                     "❌ Captcha hasn't been configured yet. "
-                    "An admin must run `/linkcaptcha` first."
+                    "An admin must run `/setup sub:captcha` first."
                 ).set_flags(dpp::m_ephemeral));
                 return;
             }
@@ -45,12 +44,18 @@ inline Command create_captcha_verify_command(Database& db, std::mutex& db_mutex)
             std::string user_id_str = std::to_string(event.command.usr.id);
             std::string captcha_url = "https://wenlock.zapto.org/verify/" + user_id_str;
 
-            dpp::message msg;
-            msg.set_content(
-                "🔗 **CAPTCHA Verification**\n"
-                "Complete your CAPTCHA & Discord authentication using the link below, then click the **Check** button to unlock server access:\n" +
-                captcha_url
-            );
+            dpp::embed embed = dpp::embed()
+                .set_color(dpp::colors::sti_blue)
+                .set_title("🔗 CAPTCHA Verification")
+                .set_description("Complete your CAPTCHA & Discord authentication using the link below, then click the **Check** button to unlock server access:\n\n[Click Here to Verify](" + captcha_url + ")")
+                .set_footer(
+                    dpp::embed_footer()
+                    .set_text("Wenlock Verification System")
+                    .set_icon("https://raw.githubusercontent.com/GxOSS/.github/refs/heads/main/assets/gx_icon_colour_trans.png")
+                )
+                .set_timestamp(time(0));
+
+            dpp::message msg(event.command.channel_id, embed);
             msg.set_flags(dpp::m_ephemeral);
 
             dpp::component check_button;

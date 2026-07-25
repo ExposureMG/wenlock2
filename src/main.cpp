@@ -3,18 +3,18 @@
 #include "commands/chat/serverinfo.hpp"
 #include "commands/chat/userinfo.hpp"
 #include "commands/chat/avatar.hpp"
-#include "commands/phonedb/phonesearch.hpp"
-#include "commands/phonedb/phoneinfo.hpp"
-#include "commands/captcha/linkcaptcha.hpp"
+#include "commands/phone/search.hpp"
 #include "commands/captcha/verify.hpp"
 #include "commands/moderation/ban.hpp"
+#include "commands/moderation/unban.hpp"
 #include "commands/moderation/kick.hpp"
 #include "commands/moderation/mute.hpp"
+#include "commands/moderation/unmute.hpp"
 #include "commands/moderation/warn.hpp"
 #include "commands/moderation/case.hpp"
 #include "commands/moderation/role.hpp"
-#include "commands/settings/features.hpp"
-#include "commands/settings/log.hpp"
+#include "commands/settings/setup.hpp"
+#include "commands/settings/help.hpp"
 #include "events.hpp"
 #include "handler.hpp"
 #include "api.hpp"
@@ -56,25 +56,25 @@ static void add_all_commands(CommandManager& mgr, Database& db,
     mgr.add_command(create_userinfo_command());
     mgr.add_command(create_avatar_command());
 
-    // PhoneDB
-    mgr.add_command(create_phone_search_command());
-    mgr.add_command(create_phone_info_command());
+    // Phone
+    mgr.add_command(create_search_command());
 
     // Captcha
-    mgr.add_command(create_linkcaptcha_command(db, db_mutex));
     mgr.add_command(create_captcha_verify_command(db, db_mutex));
 
     // Moderation
     mgr.add_command(create_ban_command());
+    mgr.add_command(create_unban_command());
     mgr.add_command(create_kick_command());
     mgr.add_command(create_mute_command());
+    mgr.add_command(create_unmute_command());
     mgr.add_command(create_warn_command());
     mgr.add_command(create_case_command());
     mgr.add_command(create_role_command());
 
     // Settings
-    mgr.add_command(create_features_command());
-    mgr.add_command(create_log_command());
+    mgr.add_command(create_setup_command(db, db_mutex));
+    mgr.add_command(create_help_command());
 }
 
 //  Clear mode callbacks 

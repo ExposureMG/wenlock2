@@ -10,7 +10,6 @@ RUN apt-get update && apt-get install -y \
     pkg-config \
     libssl-dev \
     libxml2-dev \
-    libcurl4-openssl-dev \
     sqlite3 \
     libsqlite3-dev \
     zlib1g-dev \
@@ -30,7 +29,6 @@ ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y \
     libssl3 \
     libxml2 \
-    libcurl4 \
     libsqlite3-0 \
     zlib1g \
     ca-certificates \
@@ -38,6 +36,9 @@ RUN apt-get update && apt-get install -y \
 
 WORKDIR /app
 COPY --from=builder /app/build/wenlock /app/wenlock
+COPY --from=builder /app/build/libcurl-impersonate.so.4.8.0 /app/libcurl-impersonate.so.4.8.0
+RUN ln -sf libcurl-impersonate.so.4.8.0 /app/libcurl-impersonate.so.4 && \
+    ln -sf libcurl-impersonate.so.4.8.0 /app/libcurl-impersonate.so
 COPY --from=builder /app/.env* /app/
 
 EXPOSE 80 443

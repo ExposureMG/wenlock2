@@ -1,6 +1,7 @@
 #include "events.hpp"
 #include "integrations/database.hpp"
 #include "integrations/filter.hpp"
+#include "integrations/gsmarena.hpp"
 #include "integrations/phonedb.hpp"
 #include "log.hpp"
 #include <dpp/dpp.h>
@@ -307,56 +308,109 @@ void register_events(dpp::cluster& bot, CommandManager& cmd_manager,
             std::string chosen = event.values.empty() ? "none" : event.values[0];
             event.reply(dpp::ir_update_message, "You selected option: " + chosen);
 
-        } else if (event.custom_id == "phonesearch_result") {
+        } else if (event.custom_id == "phonesearch_result" || event.custom_id == "search_result") {
             if (event.values.empty()) {
                 event.reply(dpp::ir_update_message, "No device selected.");
                 return;
             }
 
-            const std::string device_id = event.values[0];
+            const std::string raw_val = event.values[0];
 
-            // Acknowledge immediately — spec fetch may take a moment
-            event.reply(dpp::ir_deferred_update_message, "");
+            if (raw_val.rfind("gsm:", 0) == 0) {
+                std::string href = raw_val.substr(4);
 
-            auto specs = get_phonedb_specs(device_id);
-            if (specs.empty()) {
-                dpp::embed err = dpp::embed()
-                    .set_color(dpp::colors::red)
-                    .set_description("Could not retrieve specifications for device ID `" +
-                                     device_id + "`.");
-                event.edit_original_response(dpp::message(err));
-                return;
+                // Acknowledge immediately — spec fetch may take a moment
+                event.reply(dpp::ir_deferred_update_message, "");
+
+                GSMArenaDevice device = get_gsmarena_device(href);
+                if (device.name.empty() && device.specs.empty()) {
+                    dpp::embed err = dpp::embed()
+                        .set_color(dpp::colors::red)
+                        .set_description("Could not retrieve specifications for GSMArena device.");
+                    event.edit_original_response(dpp::message(err));
+                    return;
+                }
+
+                dpp::embed embed = dpp::embed()
+                    .set_color(dpp::colors::sti_blue)
+                    .set_url(device.url.empty() ? "https://www.gsmarena.com" : device.url)
+                    .set_footer(
+                        dpp::embed_footer()
+                        .set_text("GSMArena")
+                        .set_icon("https://raw.githubusercontent.com/GxOSS/.github/refs/heads/main/assets/"
+                                  "gx_icon_colour_trans.png")
+                    )
+                    .set_timestamp(time(0));
+
+                embed.set_title(device.name.empty() ? "Device Specifications" : device.name);
+                if (!device.img.empty()) {
+                    embed.set_thumbnail(device.img);
+                }
+
+                size_t limit = std::min(device.specs.size(), size_t(24));
+                for (size_t i = 0; i < limit; ++i) {
+                    std::string fname = device.specs[i].section.empty()
+                        ? device.specs[i].field
+                        : (device.specs[i].section + " - " + device.specs[i].field);
+                    if (fname.length() > 256) fname = fname.substr(0, 253) + "...";
+
+                    std::string val = device.specs[i].value;
+                    if (val.length() > 1024) val = val.substr(0, 1021) + "...";
+                    if (val.empty()) val = "N/A";
+
+                    embed.add_field(fname, val, true);
+                }
+
+                event.edit_original_response(dpp::message(embed));
+            } else {
+                std::string device_id = raw_val;
+                if (device_id.rfind("pdb:", 0) == 0) {
+                    device_id = device_id.substr(4);
+                }
+
+                // Acknowledge immediately — spec fetch may take a moment
+                event.reply(dpp::ir_deferred_update_message, "");
+
+                auto specs = get_phonedb_specs(device_id);
+                if (specs.empty()) {
+                    dpp::embed err = dpp::embed()
+                        .set_color(dpp::colors::red)
+                        .set_description("Could not retrieve specifications for device ID `" +
+                                         device_id + "`.");
+                    event.edit_original_response(dpp::message(err));
+                    return;
+                }
+
+                std::string brand, model;
+                for (const auto& pair : specs) {
+                    if (pair.first == "Brand") brand = pair.second;
+                    if (pair.first == "Model") model = pair.second;
+                }
+
+                dpp::embed embed = dpp::embed()
+                    .set_color(dpp::colors::sti_blue)
+                    .set_url("https://phonedb.net/index.php?m=device&id=" + device_id)
+                    .set_footer(
+                        dpp::embed_footer()
+                        .set_text("PhoneDB ID: " + device_id)
+                        .set_icon("https://raw.githubusercontent.com/GxOSS/.github/refs/heads/main/assets/"
+                                  "gx_icon_colour_trans.png")
+                    )
+                    .set_timestamp(time(0));
+
+                embed.set_title((!brand.empty() || !model.empty())
+                    ? brand + " " + model
+                    : "Device Specifications");
+
+                size_t limit = std::min(specs.size(), size_t(24));
+                for (size_t i = 0; i < limit; ++i) {
+                    std::string val = specs[i].second;
+                    if (val.length() > 1024) val = val.substr(0, 1021) + "...";
+                    embed.add_field(specs[i].first, val, true);
+                }
+
+                event.edit_original_response(dpp::message(embed));
             }
-
-            std::string brand, model;
-            for (const auto& pair : specs) {
-                if (pair.first == "Brand") brand = pair.second;
-                if (pair.first == "Model") model = pair.second;
-            }
-
-            dpp::embed embed = dpp::embed()
-                .set_color(dpp::colors::sti_blue)
-                .set_url("https://phonedb.net/index.php?m=device&id=" + device_id)
-                .set_footer(
-                    dpp::embed_footer()
-                    .set_text("PhoneDB ID: " + device_id)
-                    .set_icon("https://raw.githubusercontent.com/GxOSS/.github/refs/heads/main/assets/"
-                              "gx_icon_colour_trans.png")
-                )
-                .set_timestamp(time(0));
-
-            embed.set_title((!brand.empty() || !model.empty())
-                ? brand + " " + model
-                : "Device Specifications");
-
-            size_t limit = std::min(specs.size(), size_t(24));
-            for (size_t i = 0; i < limit; ++i) {
-                std::string val = specs[i].second;
-                if (val.length() > 1024) val = val.substr(0, 1021) + "...";
-                embed.add_field(specs[i].first, val, true);
-            }
-
-            event.edit_original_response(dpp::message(embed));
         }
     });
 
@@ -382,6 +436,27 @@ void register_events(dpp::cluster& bot, CommandManager& cmd_manager,
         dpp::snowflake guild_id = event.banning_guild.id;
         if (guild_id == 0) return;
 
+        int64_t case_id = 0;
+        {
+            std::lock_guard<std::mutex> lock(db_mutex);
+            if (get_feature(guild_id, "moderation", get_db())) {
+                case_id = add_mod_case(guild_id, "ban", event.banned.id, 0, "Banned from server", "", get_db());
+            }
+        }
+
+        if (case_id > 0) {
+            std::string appeal_url = "https://wenlock.zapto.org/appeal.html?guild_id=" + std::to_string(guild_id) +
+                                     "&case_id=" + std::to_string(case_id) +
+                                     "&target_id=" + std::to_string(event.banned.id);
+            dpp::message dm;
+            dm.set_content(
+                "🔨 **You have been banned from " + (event.banning_guild.name.empty() ? "the server" : event.banning_guild.name) + "**\n\n"
+                "If you believe this ban was made in error, you may submit a ban appeal here:\n" +
+                appeal_url
+            );
+            bot.direct_message_create(event.banned.id, dm);
+        }
+
         dpp::snowflake log_channel = 0;
         {
             std::lock_guard<std::mutex> lock(db_mutex);
@@ -391,7 +466,7 @@ void register_events(dpp::cluster& bot, CommandManager& cmd_manager,
 
         dpp::embed embed = dpp::embed()
             .set_color(dpp::colors::red)
-            .set_title("User Banned")
+            .set_title("User Banned" + (case_id > 0 ? (" (Case #" + std::to_string(case_id) + ")") : ""))
             .set_description("<@" + std::to_string(event.banned.id) + "> (" + event.banned.format_username() + ") was banned from the server.")
             .set_footer(
                 dpp::embed_footer()

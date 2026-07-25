@@ -376,6 +376,76 @@ static void send_http_response(int client_fd, int status_code, const std::string
     write(client_fd, resp.c_str(), resp.size());
 }
 
+static nlohmann::json fetch_user_guilds(const std::string& token, dpp::cluster& bot) {
+    nlohmann::json result = nlohmann::json::array();
+    if (token.empty()) return result;
+
+    // 1. Try fetching via Discord User OAuth API first: GET https://discord.com/api/v10/users/@me/guilds
+    CURL* curl = curl_easy_init();
+    if (curl) {
+        struct curl_slist* headers = nullptr;
+        headers = curl_slist_append(headers, ("Authorization: Bearer " + token).c_str());
+
+        std::string resp_str;
+        curl_easy_setopt(curl, CURLOPT_URL, "https://discord.com/api/v10/users/@me/guilds");
+        curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
+
+        auto write_cb = [](void* contents, size_t size, size_t nmemb, void* userp) -> size_t {
+            size_t total_size = size * nmemb;
+            static_cast<std::string*>(userp)->append(static_cast<char*>(contents), total_size);
+            return total_size;
+        };
+
+        curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, +write_cb);
+        curl_easy_setopt(curl, CURLOPT_WRITEDATA, &resp_str);
+        curl_easy_setopt(curl, CURLOPT_TIMEOUT, 5L);
+
+        CURLcode res = curl_easy_perform(curl);
+        curl_slist_free_all(headers);
+        curl_easy_cleanup(curl);
+
+        if (res == CURLE_OK) {
+            try {
+                auto j = nlohmann::json::parse(resp_str);
+                if (j.is_array()) {
+                    for (const auto& item : j) {
+                        bool owner = item.value("owner", false);
+                        std::string perms_str = item.value("permissions", "0");
+                        uint64_t perms = 0;
+                        try { perms = std::stoull(perms_str); } catch (...) {}
+
+                        // Check Manage Server (0x20), Admin (0x8) or Owner
+                        if (owner || (perms & 0x20) || (perms & 0x8)) {
+                            std::string gid_str = item.value("id", "");
+                            std::string gname = item.value("name", "");
+                            std::string icon_hash = item.value("icon", "");
+
+                            std::string icon_url = "";
+                            if (!icon_hash.empty()) {
+                                icon_url = "https://cdn.discordapp.com/icons/" + gid_str + "/" + icon_hash + ".png";
+                            }
+
+                            dpp::snowflake gid(gid_str);
+                            bool bot_installed = (dpp::find_guild(gid) != nullptr);
+
+                            nlohmann::json g_item = {
+                                {"id", gid_str},
+                                {"name", gname},
+                                {"icon", icon_url},
+                                {"owner", owner},
+                                {"bot_installed", bot_installed}
+                            };
+                            result.push_back(g_item);
+                        }
+                    }
+                }
+            } catch (...) {}
+        }
+    }
+
+    return result;
+}
+
 static void handle_client_connection(int client_fd, dpp::cluster& bot, Database& db, std::mutex& db_mutex) {
     char buffer[8192];
     ssize_t bytes_read = read(client_fd, buffer, sizeof(buffer) - 1);
@@ -433,6 +503,16 @@ static void handle_client_connection(int client_fd, dpp::cluster& bot, Database&
             nlohmann::json j = {{"user_id", user_id}, {"authenticated", true}};
             send_http_response(client_fd, 200, "application/json", j.dump());
         }
+        close(client_fd);
+        return;
+    }
+
+    // GET /api/user/guilds
+    if (req.method == "GET" && (req.path == "/api/user/guilds" || req.path == "/api/me/guilds")) {
+        std::string token = req.get_token();
+        nlohmann::json guilds = fetch_user_guilds(token, bot);
+        nlohmann::json resp = {{"guilds", guilds}};
+        send_http_response(client_fd, 200, "application/json", resp.dump());
         close(client_fd);
         return;
     }
@@ -603,6 +683,15 @@ static void handle_client_connection(int client_fd, dpp::cluster& bot, Database&
             return;
         }
 
+        std::string token = req.get_token();
+        std::string user_id = authenticate_request_token(token);
+
+        if (user_id.empty()) {
+            send_http_response(client_fd, 401, "application/json", "{\"error\":\"Unauthorized: Please log in via Discord OAuth first.\"}");
+            close(client_fd);
+            return;
+        }
+
         try {
             auto body_j = nlohmann::json::parse(req.body);
             if (!body_j.contains("case_id") || !body_j.contains("statement")) {
@@ -634,6 +723,12 @@ static void handle_client_connection(int client_fd, dpp::cluster& bot, Database&
 
             if (!mod_case.has_value() || mod_case->action != "ban") {
                 send_http_response(client_fd, 400, "application/json", "{\"error\":\"Invalid ban case ID or specified case is not a ban.\"}");
+                close(client_fd);
+                return;
+            }
+
+            if (user_id != mod_case->target_id.str()) {
+                send_http_response(client_fd, 403, "application/json", "{\"error\":\"Forbidden: You can only submit a ban appeal for your own ban case.\"}");
                 close(client_fd);
                 return;
             }

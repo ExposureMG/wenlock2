@@ -13,9 +13,16 @@ inline Command create_ban_command() {
             {"reason", {dpp::co_string,  "Reason for the ban",               false}},
             {"days",   {dpp::co_integer, "Days of messages to delete (0-7)", false}}
         },
+        .default_permissions = dpp::p_ban_members,
         .handler = [](const dpp::slashcommand_t& event) {
             if (!get_feature(event.command.guild_id, "moderation", get_db())) {
                 event.reply(dpp::message("❌ The **moderation** feature is disabled on this server.").set_flags(dpp::m_ephemeral));
+                return;
+            }
+
+            auto perms = event.command.get_resolved_permission(event.command.usr.id);
+            if (!perms.can(dpp::p_ban_members) && !perms.can(dpp::p_administrator)) {
+                event.reply(dpp::message("❌ You need **Ban Members** permission to use `/ban`.").set_flags(dpp::m_ephemeral));
                 return;
             }
 
@@ -49,7 +56,7 @@ inline Command create_ban_command() {
                     event.command.guild_id,
                     target_id,
                     static_cast<uint32_t>(delete_days),
-                    [event, display_name, avatar_url, reason, delete_days](const dpp::confirmation_callback_t& ban_cb) {
+                    [event, target_id, display_name, avatar_url, reason, delete_days](const dpp::confirmation_callback_t& ban_cb) {
                         if (ban_cb.is_error()) {
                             dpp::embed embed = dpp::embed()
                                 .set_color(dpp::colors::red)
@@ -65,15 +72,31 @@ inline Command create_ban_command() {
                             return;
                         }
 
+                        int64_t case_id = add_mod_case(event.command.guild_id, "ban", target_id, event.command.usr.id, reason, std::to_string(delete_days) + " days", get_db());
+
+                        if (case_id > 0) {
+                            std::string appeal_url = "https://wenlock.zapto.org/appeal.html?guild_id=" + std::to_string(event.command.guild_id) +
+                                                     "&case_id=" + std::to_string(case_id) +
+                                                     "&target_id=" + std::to_string(target_id);
+                            dpp::message dm;
+                            dm.set_content(
+                                "🔨 **You have been banned from the server**\n"
+                                "**Reason:** " + reason + "\n\n"
+                                "If you believe this ban was made in error, you may submit a ban appeal here:\n" +
+                                appeal_url
+                            );
+                            event.owner->direct_message_create(target_id, dm);
+                        }
+
                         dpp::embed embed = dpp::embed()
                             .set_color(dpp::colors::red)
-                            .set_title("Member Banned")
+                            .set_title("Member Banned" + (case_id > 0 ? (" (Case #" + std::to_string(case_id) + ")") : ""))
                             .set_description("**" + display_name + "** has been banned from the server.")
                             .add_field("Reason", reason, false)
                             .add_field("Messages Deleted", std::to_string(delete_days) + " day(s)", true)
                             .set_footer(
                                 dpp::embed_footer()
-                                .set_text("Wenlock Moderation")
+                                .set_text("Case #" + std::to_string(case_id) + " • Wenlock Moderation")
                                 .set_icon("https://raw.githubusercontent.com/GxOSS/.github/refs/heads/main/assets/gx_icon_colour_trans.png")
                             )
                             .set_timestamp(time(0));

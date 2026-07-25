@@ -19,7 +19,6 @@ inline Command create_case_command() {
                 return;
             }
 
-            //  Action 
             std::string action;
             try {
                 action = std::get<std::string>(event.get_parameter("action"));
@@ -34,8 +33,14 @@ inline Command create_case_command() {
                 return;
             }
 
-            //  Target user (resolved — no async HTTP needed) 
-            // If no user arg was supplied, default to the invoking member.
+            if (action == "delete") {
+                auto perms = event.command.get_resolved_permission(event.command.usr.id);
+                if (!perms.can(dpp::p_manage_guild) && !perms.can(dpp::p_administrator)) {
+                    event.reply(dpp::message("❌ You need **Manage Server** permission to delete moderation cases.").set_flags(dpp::m_ephemeral));
+                    return;
+                }
+            }
+
             dpp::snowflake target_id;
             std::string    display_name;
             std::string    avatar_url;
@@ -45,12 +50,10 @@ inline Command create_case_command() {
                 target_id    = std::get<dpp::snowflake>(event.get_parameter("user"));
                 user_provided = true;
             } catch (...) {
-                // Default to self
                 target_id = event.command.usr.id;
             }
 
             if (user_provided) {
-                // Pull display name + avatar from the resolved set (already in the payload)
                 auto member_it = event.command.resolved.members.find(target_id);
                 auto user_it   = event.command.resolved.users.find(target_id);
 
@@ -67,14 +70,12 @@ inline Command create_case_command() {
                     avatar_url = user_it->second.get_avatar_url();
                 }
             } else {
-                // Self — member and user objects are always present on the event
                 display_name = event.command.member.get_nickname().empty()
                     ? event.command.usr.format_username()
                     : event.command.member.get_nickname();
                 avatar_url = event.command.usr.get_avatar_url();
             }
 
-            //  Case ID (only needed for delete) 
             int64_t case_id = 0;
             if (action == "delete") {
                 try {
@@ -89,7 +90,6 @@ inline Command create_case_command() {
 
             auto& db = get_db();
 
-            //  LIST 
             if (action == "list") {
                 auto cases = get_guild_mod_cases(event.command.guild_id, db, target_id);
 
@@ -122,7 +122,6 @@ inline Command create_case_command() {
 
                 if (!avatar_url.empty()) embed.set_thumbnail(avatar_url);
 
-                // Discord embeds cap at 25 fields; show the 25 most recent cases
                 size_t limit = std::min(cases.size(), size_t(25));
                 for (size_t i = 0; i < limit; ++i) {
                     const auto& mc = cases[i];
@@ -139,7 +138,6 @@ inline Command create_case_command() {
                 return;
             }
 
-            //  DELETE 
             bool removed = delete_mod_case(event.command.guild_id, case_id, db);
 
             if (!removed) {

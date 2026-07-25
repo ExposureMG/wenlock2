@@ -16,6 +16,7 @@ struct Command {
     std::string description;
     std::vector<std::pair<std::string, CommandParameter>> parameters;
     dpp::snowflake guild_id = 0;
+    dpp::permission default_permissions = 0;
     std::function<void(const dpp::slashcommand_t&)> handler;
 };
 

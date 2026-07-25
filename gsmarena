@@ -1,0 +1,26 @@
+search: https://www.gsmarena.com/res.php3?sSearch=value+value+value ... etc
+
+search result:
+<a>
+    <img> -> img
+    <strong> -> name
+</a>
+
+phone embed:
+
+<div class="specs-photo-main">
+    <a>
+        <img> -> Picture
+    </a>
+</div>
+
+<tbody>
+    <tr>
+        <th> </th> -> Section Name
+        <td class=ttl>
+            <a><a/> -> Field Name
+        </td>
+        <td class=nfo>
+            <a><a/> -> Field Value
+        </td>
+

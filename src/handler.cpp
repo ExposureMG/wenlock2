@@ -13,6 +13,9 @@ void CommandManager::register_commands(dpp::cluster &bot, dpp::snowflake default
 
     for (const auto &[name, cmd] : commands) {
         dpp::slashcommand sc(cmd.name, cmd.description, bot.me.id);
+        if (cmd.default_permissions != 0) {
+            sc.set_default_permissions(cmd.default_permissions);
+        }
 
         for (const auto &[param_name, param] : cmd.parameters) {
             dpp::command_option opt(param.type, param_name, param.description);
