@@ -1,8 +1,11 @@
 #pragma once
 #include "handler.hpp"
+#include "integrations/database.hpp"
 #include "integrations/phonedb.hpp"
 #include "integrations/scraper.hpp"
 #include <sstream>
+
+extern SQLite::Database& get_db();
 
 // PhoneDB pagination stride (devices per page)
 static constexpr int PHONEDB_PAGE_STRIDE = 29;
@@ -17,6 +20,11 @@ inline Command create_phone_search_command() {
             {"phone", {dpp::co_string, "The phone to search", true}}
         },
         .handler = [](const dpp::slashcommand_t& event) {
+            if (!get_feature(event.command.guild_id, "phone", get_db())) {
+                event.reply(dpp::message("❌ The **phone** feature is disabled on this server.").set_flags(dpp::m_ephemeral));
+                return;
+            }
+
             std::string phone_query;
             try {
                 phone_query = std::get<std::string>(event.get_parameter("phone"));

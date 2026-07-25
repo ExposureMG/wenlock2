@@ -1,7 +1,10 @@
 #pragma once
 #include "handler.hpp"
+#include "integrations/database.hpp"
 #include "integrations/phonedb.hpp"
 #include <algorithm>
+
+extern SQLite::Database& get_db();
 
 inline Command create_phone_info_command() {
     return Command{
@@ -12,6 +15,11 @@ inline Command create_phone_info_command() {
             {"id", {dpp::co_string, "The PhoneDB device ID", false}}
         },
         .handler = [](const dpp::slashcommand_t& event) {
+            if (!get_feature(event.command.guild_id, "phone", get_db())) {
+                event.reply(dpp::message("❌ The **phone** feature is disabled on this server.").set_flags(dpp::m_ephemeral));
+                return;
+            }
+
             std::string name_param;
             std::string id_param;
 

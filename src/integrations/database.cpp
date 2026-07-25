@@ -6,13 +6,13 @@
 #include <filesystem>
 #include <stdexcept>
 
-// ── Helpers ───────────────────────────────────────────────────────────────────
+//  Helpers 
 
 static std::string mod_table(dpp::snowflake guild_id) {
     return "mod_cases_" + std::to_string(guild_id);
 }
 
-// ── Lifecycle ─────────────────────────────────────────────────────────────────
+//  Lifecycle 
 
 SQLite::Database init_database() {
     std::string db_name = dotenv::getenv("CLIENT_ID");
@@ -33,16 +33,16 @@ void create_tables(SQLite::Database& db) {
         "  prefix           TEXT    NOT NULL DEFAULT '!',"
         "  log_channel      INTEGER NOT NULL DEFAULT 0,"
         "  welcome_channel  INTEGER NOT NULL DEFAULT 0,"
-        // ── Feature flags ──────────────────────────────────────────
+        //  Feature flags 
         "  feat_captcha     INTEGER NOT NULL DEFAULT 0,"
         "  feat_chat        INTEGER NOT NULL DEFAULT 0,"
         "  feat_github      INTEGER NOT NULL DEFAULT 0,"
         "  feat_moderation  INTEGER NOT NULL DEFAULT 0,"
         "  feat_phone       INTEGER NOT NULL DEFAULT 0,"
         "  feat_automod     INTEGER NOT NULL DEFAULT 0,"
-        // ── Log flags bitmask (bit0=modlogs, bit1=chatlogs, bit2=otherlogs) ──
+        //  Log flags bitmask (bit0=modlogs, bit1=chatlogs, bit2=otherlogs) 
         "  log_flags        INTEGER NOT NULL DEFAULT 0,"
-        // ── Captcha config (relevant when feat_captcha = 1) ────────
+        //  Captcha config (relevant when feat_captcha = 1) 
         "  captcha_channel  INTEGER NOT NULL DEFAULT 0,"
         "  captcha_role     INTEGER NOT NULL DEFAULT 0,"
         "  captcha_message  INTEGER NOT NULL DEFAULT 0,"
@@ -54,7 +54,7 @@ void create_tables(SQLite::Database& db) {
     // via enable_mod_cases() — they are NOT created here.
 }
 
-// ── Guild row ─────────────────────────────────────────────────────────────────
+//  Guild row 
 
 bool init_guild(dpp::snowflake guild_id, SQLite::Database& db) {
     // INSERT OR IGNORE so calling this twice is safe
@@ -105,7 +105,7 @@ std::optional<GuildSettings> get_guild_settings(dpp::snowflake guild_id,
     return gs;
 }
 
-// ── Feature flags ─────────────────────────────────────────────────────────────
+//  Feature flags 
 
 void set_feature(dpp::snowflake guild_id, const std::string& feature,
                  bool enabled, SQLite::Database& db) {
@@ -157,7 +157,7 @@ bool get_feature(dpp::snowflake guild_id, const std::string& feature,
     return false;
 }
 
-// ── Captcha config ────────────────────────────────────────────────────────────
+//  Captcha config 
 
 void set_captcha_config(dpp::snowflake guild_id, dpp::snowflake channel_id,
                         dpp::snowflake role_id,   dpp::snowflake message_id,
@@ -188,7 +188,7 @@ CaptchaConfig get_captcha_config(dpp::snowflake guild_id, SQLite::Database& db) 
     return {0, 0, 0};
 }
 
-// ── Log flags ─────────────────────────────────────────────────────────────────
+//  Log flags 
 
 void set_log_flag(dpp::snowflake guild_id, int flag_bit, bool enabled,
                   SQLite::Database& db) {
@@ -213,7 +213,7 @@ int get_log_flags(dpp::snowflake guild_id, SQLite::Database& db) {
     return 0;
 }
 
-// ── Per-guild moderation case tables ─────────────────────────────────────────
+//  Per-guild moderation case tables 
 
 void enable_mod_cases(dpp::snowflake guild_id, SQLite::Database& db) {
     std::string t = mod_table(guild_id);

@@ -87,11 +87,13 @@ FetchContent_MakeAvailable(dpp spdlog SQLiteCpp)
 
 add_executable(${PROJECT_NAME}
     src/main.cpp
+    src/events.cpp
     src/handler.cpp
     src/log.cpp
     src/integrations/phonedb.cpp
     src/integrations/scraper.cpp
     src/integrations/database.cpp
+    src/integrations/filter.cpp
 )
 
 target_link_libraries(${PROJECT_NAME} PRIVATE

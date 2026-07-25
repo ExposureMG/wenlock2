@@ -1,5 +1,8 @@
 #pragma once
 #include "handler.hpp"
+#include "integrations/database.hpp"
+
+extern SQLite::Database& get_db();
 
 inline Command create_mute_command() {
     return Command{
@@ -11,6 +14,11 @@ inline Command create_mute_command() {
             {"reason",   {dpp::co_string,  "Reason for the mute",                        false}}
         },
         .handler = [](const dpp::slashcommand_t& event) {
+            if (!get_feature(event.command.guild_id, "moderation", get_db())) {
+                event.reply(dpp::message("❌ The **moderation** feature is disabled on this server.").set_flags(dpp::m_ephemeral));
+                return;
+            }
+
             dpp::snowflake target_id = std::get<dpp::snowflake>(event.get_parameter("user"));
 
             int64_t duration_minutes = 5;
@@ -27,7 +35,7 @@ inline Command create_mute_command() {
 
             event.thinking();
 
-            event.from->creator->user_get(target_id, [event, target_id, reason, duration_minutes](const dpp::confirmation_callback_t& cb) {
+            event.owner->user_get(target_id, [event, target_id, reason, duration_minutes](const dpp::confirmation_callback_t& cb) {
                 std::string display_name = std::to_string(target_id);
                 std::string avatar_url;
 
@@ -44,7 +52,7 @@ inline Command create_mute_command() {
                 // Discord timeout: until = now + duration
                 target_member.communication_disabled_until = time(0) + (duration_minutes * 60);
 
-                event.from->creator->guild_edit_member(
+                event.owner->guild_edit_member(
                     target_member,
                     [event, display_name, avatar_url, reason, duration_minutes](const dpp::confirmation_callback_t& edit_cb) {
                         if (edit_cb.is_error()) {

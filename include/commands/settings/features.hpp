@@ -57,7 +57,7 @@ inline Command create_features_command() {
                 .add_field("Automod",    flag(gs.feat_automod),    true)
                 // Blank inline field to start the log section on a new row (Discord 3-col grid)
                 .add_field("\u200b", "\u200b", true)
-                .add_field("── Logging ──", "", false)
+                .add_field(" Logging ", "", false)
                 .add_field("Modlogs",   log_flag(LOG_FLAG_MODLOGS),   true)
                 .add_field("Chatlogs",  log_flag(LOG_FLAG_CHATLOGS),  true)
                 .add_field("Otherlogs", log_flag(LOG_FLAG_OTHERLOGS), true)

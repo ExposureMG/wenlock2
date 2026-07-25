@@ -14,7 +14,12 @@ inline Command create_case_command() {
             {"id",     {dpp::co_integer, "Case ID (required when deleting)",    false}}
         },
         .handler = [](const dpp::slashcommand_t& event) {
-            // ── Action ────────────────────────────────────────────────────────
+            if (!get_feature(event.command.guild_id, "moderation", get_db())) {
+                event.reply(dpp::message("❌ The **moderation** feature is disabled on this server.").set_flags(dpp::m_ephemeral));
+                return;
+            }
+
+            //  Action 
             std::string action;
             try {
                 action = std::get<std::string>(event.get_parameter("action"));
@@ -29,7 +34,7 @@ inline Command create_case_command() {
                 return;
             }
 
-            // ── Target user (resolved — no async HTTP needed) ─────────────────
+            //  Target user (resolved — no async HTTP needed) 
             // If no user arg was supplied, default to the invoking member.
             dpp::snowflake target_id;
             std::string    display_name;
@@ -69,7 +74,7 @@ inline Command create_case_command() {
                 avatar_url = event.command.usr.get_avatar_url();
             }
 
-            // ── Case ID (only needed for delete) ──────────────────────────────
+            //  Case ID (only needed for delete) 
             int64_t case_id = 0;
             if (action == "delete") {
                 try {
@@ -84,7 +89,7 @@ inline Command create_case_command() {
 
             auto& db = get_db();
 
-            // ── LIST ──────────────────────────────────────────────────────────
+            //  LIST 
             if (action == "list") {
                 auto cases = get_guild_mod_cases(event.command.guild_id, db, target_id);
 
@@ -134,7 +139,7 @@ inline Command create_case_command() {
                 return;
             }
 
-            // ── DELETE ────────────────────────────────────────────────────────
+            //  DELETE 
             bool removed = delete_mod_case(event.command.guild_id, case_id, db);
 
             if (!removed) {

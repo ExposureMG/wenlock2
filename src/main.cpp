@@ -1,5 +1,8 @@
 #include "commands/ping.hpp"
-#include "commands/embedtest.hpp"
+#include "commands/chat/status.hpp"
+#include "commands/chat/serverinfo.hpp"
+#include "commands/chat/userinfo.hpp"
+#include "commands/chat/avatar.hpp"
 #include "commands/phonedb/phonesearch.hpp"
 #include "commands/phonedb/phoneinfo.hpp"
 #include "commands/captcha/linkcaptcha.hpp"
@@ -18,12 +21,13 @@
 #include "handler.hpp"
 #include "integrations/database.hpp"
 #include "log.hpp"
+#include <cstdlib>
 #include <cstring>
 #include <dotenv.hpp>
 #include <dpp/dpp.h>
 #include <mutex>
 
-// ── Shared database instance ──────────────────────────────────────────────────
+//  Shared database instance 
 // Resolved by commands that declare: extern SQLite::Database& get_db();
 static SQLite::Database* g_db = nullptr;
 std::mutex               g_db_mutex;
@@ -32,7 +36,7 @@ SQLite::Database& get_db() {
     return *g_db;
 }
 
-// ── Arg parser ────────────────────────────────────────────────────────────────
+//  Arg parser 
 enum class RunMode { Normal, Register, Clear };
 
 static RunMode parse_args(int argc, char* argv[]) {
@@ -43,12 +47,15 @@ static RunMode parse_args(int argc, char* argv[]) {
     return RunMode::Normal;
 }
 
-// ── Command registration ──────────────────────────────────────────────────────
+//  Command registration 
 static void add_all_commands(CommandManager& mgr, SQLite::Database& db,
                              std::mutex& db_mutex) {
     // Core / misc
     mgr.add_command(create_ping_command());
-    mgr.add_command(create_embed_command());
+    mgr.add_command(create_status_command());
+    mgr.add_command(create_serverinfo_command());
+    mgr.add_command(create_userinfo_command());
+    mgr.add_command(create_avatar_command());
 
     // PhoneDB
     mgr.add_command(create_phone_search_command());
@@ -73,6 +80,61 @@ static void add_all_commands(CommandManager& mgr, SQLite::Database& db,
     mgr.add_command(create_log_command());
 }
 
+//  Clear mode callbacks 
+static void on_guild_clear_complete(const dpp::confirmation_callback_t& cb) {
+    if (cb.is_error()) {
+        Log::Error("Failed to clear guild commands: {}", cb.get_error().message);
+    } else {
+        Log::Info("Guild commands cleared.");
+    }
+    Log::Info("Done. Exiting.");
+    std::exit(0);
+}
+
+static void on_global_clear_complete(const dpp::confirmation_callback_t& cb) {
+    if (cb.is_error()) {
+        Log::Error("Failed to clear global commands: {}", cb.get_error().message);
+    } else {
+        Log::Info("Global commands cleared.");
+    }
+
+    std::string guild_str = dotenv::getenv("GUILD_ID");
+    if (!guild_str.empty()) {
+        dpp::snowflake guild_id(guild_str);
+        Log::Info("Clearing guild commands for {}...", guild_str);
+        dpp::cluster* bot_ptr = const_cast<dpp::cluster*>(cb.bot);
+        bot_ptr->guild_bulk_command_delete(guild_id, on_guild_clear_complete);
+    } else {
+        Log::Info("No GUILD_ID set, skipping guild command clear. Exiting.");
+        std::exit(0);
+    }
+}
+
+static void on_ready_clear(const dpp::ready_t& event) {
+    Log::Info("Clearing all global slash commands...");
+    event.owner->global_bulk_command_delete(on_global_clear_complete);
+}
+
+static void run_clear_mode(dpp::cluster& bot) {
+    bot.on_ready(on_ready_clear);
+    bot.start(dpp::st_wait);
+}
+
+//  Register mode handler 
+static void run_register_mode(dpp::cluster& bot, CommandManager& cmd_manager) {
+    bot.on_ready([&bot, &cmd_manager](const dpp::ready_t&) {
+        Log::Info("Registering all slash commands globally...");
+        cmd_manager.register_commands(bot);
+        Log::Info("Commands submitted. Waiting a moment for API confirmation...");
+        bot.start_timer([](dpp::timer) {
+            Log::Info("Done. Exiting.");
+            std::exit(0);
+        }, 3);
+    });
+
+    bot.start(dpp::st_wait);
+}
+
 // ═════════════════════════════════════════════════════════════════════════════
 int main(int argc, char* argv[]) {
     std::setvbuf(stdout, NULL, _IONBF, 0);
@@ -86,66 +148,25 @@ int main(int argc, char* argv[]) {
     create_tables(db);
     g_db = &db;
 
-    dpp::cluster bot(dotenv::getenv("TOKEN"));
+    dpp::cluster bot(dotenv::getenv("TOKEN"), dpp::i_default_intents | dpp::i_message_content);
     bot.on_log(dpp::utility::cout_logger());
 
     CommandManager cmd_manager;
     add_all_commands(cmd_manager, db, g_db_mutex);
 
-    // ── --clear : deregister all slash commands and exit ──────────────────────
+    //  --clear : deregister all slash commands and exit 
     if (mode == RunMode::Clear) {
-        bot.on_ready([&bot](const dpp::ready_t&) {
-            Log::Info("Clearing all global slash commands...");
-            bot.global_bulk_command_delete([&bot](const dpp::confirmation_callback_t& cb) {
-                if (cb.is_error()) {
-                    Log::Error("Failed to clear global commands: " + cb.get_error().message);
-                } else {
-                    Log::Info("Global commands cleared.");
-                }
-
-                std::string guild_str = dotenv::getenv("GUILD_ID");
-                if (!guild_str.empty()) {
-                    dpp::snowflake guild_id(guild_str);
-                    Log::Info("Clearing guild commands for " + guild_str + "...");
-                    bot.guild_bulk_command_delete(guild_id,
-                        [](const dpp::confirmation_callback_t& cb2) {
-                            if (cb2.is_error()) {
-                                Log::Error("Failed to clear guild commands: " +
-                                           cb2.get_error().message);
-                            } else {
-                                Log::Info("Guild commands cleared.");
-                            }
-                            Log::Info("Done. Exiting.");
-                            exit(0);
-                        });
-                } else {
-                    Log::Info("No GUILD_ID set, skipping guild command clear. Exiting.");
-                    exit(0);
-                }
-            });
-        });
-
-        bot.start(dpp::st_wait);
+        run_clear_mode(bot);
         return 0;
     }
 
-    // ── --register : register all commands globally and exit ──────────────────
+    //  --register : register all commands globally and exit 
     if (mode == RunMode::Register) {
-        bot.on_ready([&bot, &cmd_manager](const dpp::ready_t&) {
-            Log::Info("Registering all slash commands globally...");
-            cmd_manager.register_commands(bot);
-            Log::Info("Commands submitted. Waiting a moment for API confirmation...");
-            bot.start_timer([](dpp::timer) {
-                Log::Info("Done. Exiting.");
-                exit(0);
-            }, 3);
-        });
-
-        bot.start(dpp::st_wait);
+        run_register_mode(bot, cmd_manager);
         return 0;
     }
 
-    // ── Normal mode : wire up all event listeners and run ─────────────────────
+    //  Normal mode : wire up all event listeners and run 
     register_events(bot, cmd_manager, g_db_mutex);
 
     bot.start(dpp::st_wait);

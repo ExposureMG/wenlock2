@@ -1,5 +1,8 @@
 #pragma once
 #include "handler.hpp"
+#include "integrations/database.hpp"
+
+extern SQLite::Database& get_db();
 
 inline Command create_warn_command() {
     return Command{
@@ -10,6 +13,11 @@ inline Command create_warn_command() {
             {"reason", {dpp::co_string, "Reason for the warning", true}}
         },
         .handler = [](const dpp::slashcommand_t& event) {
+            if (!get_feature(event.command.guild_id, "moderation", get_db())) {
+                event.reply(dpp::message("❌ The **moderation** feature is disabled on this server.").set_flags(dpp::m_ephemeral));
+                return;
+            }
+
             dpp::snowflake target_id = std::get<dpp::snowflake>(event.get_parameter("user"));
 
             std::string reason;
@@ -27,7 +35,7 @@ inline Command create_warn_command() {
 
             event.thinking();
 
-            event.from->creator->user_get(target_id, [event, target_id, reason](const dpp::confirmation_callback_t& cb) {
+            event.owner->user_get(target_id, [event, target_id, reason](const dpp::confirmation_callback_t& cb) {
                 std::string display_name = std::to_string(target_id);
                 std::string avatar_url;
 
@@ -53,7 +61,7 @@ inline Command create_warn_command() {
                 dm_msg.add_embed(dm_embed);
 
                 // Attempt DM — fire and forget, we don't fail if the user has DMs closed
-                event.from->creator->direct_message_create(target_id, dm_msg, [](const dpp::confirmation_callback_t&) {});
+                event.owner->direct_message_create(target_id, dm_msg, [](const dpp::confirmation_callback_t&) {});
 
                 // Reply in channel
                 dpp::embed embed = dpp::embed()

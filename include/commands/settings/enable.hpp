@@ -72,17 +72,32 @@ inline Command create_enable_command() {
 
             set_feature(event.command.guild_id, feature, true, db);
 
-            dpp::embed embed = dpp::embed()
-                .set_color(dpp::colors::green)
-                .set_title("Feature Enabled")
-                .set_description("The **" + feature + "** feature has been enabled for this server.")
-                .set_footer(
-                    dpp::embed_footer()
-                    .set_text("Wenlock Settings")
-                    .set_icon("https://raw.githubusercontent.com/GxOSS/.github/refs/heads/main/assets/gx_icon_colour_trans.png")
-                )
-                .set_timestamp(time(0));
-            event.edit_original_response(dpp::message(event.command.channel_id, embed));
+            // Deregister and re-sync guild commands for this server
+            auto delete_callback = [event, feature](const dpp::confirmation_callback_t& cb) {
+                if (cb.is_error()) {
+                    double retry_after = static_cast<double>(cb.http_info.ratelimit_retry_after);
+                    if (retry_after <= 0.0) retry_after = 20.0;
+
+                    event.owner->start_timer([event, feature](dpp::timer th) {
+                        event.owner->stop_timer(th);
+                        event.owner->guild_bulk_command_delete(event.command.guild_id);
+                    }, static_cast<uint64_t>(std::ceil(retry_after)));
+                }
+
+                dpp::embed embed = dpp::embed()
+                    .set_color(dpp::colors::green)
+                    .set_title("Feature Enabled")
+                    .set_description("The **" + feature + "** feature has been enabled and guild commands updated.")
+                    .set_footer(
+                        dpp::embed_footer()
+                        .set_text("Wenlock Settings")
+                        .set_icon("https://raw.githubusercontent.com/GxOSS/.github/refs/heads/main/assets/gx_icon_colour_trans.png")
+                    )
+                    .set_timestamp(time(0));
+                event.edit_original_response(dpp::message(event.command.channel_id, embed));
+            };
+
+            event.owner->guild_bulk_command_delete(event.command.guild_id, delete_callback);
         }
     };
 }

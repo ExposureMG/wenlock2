@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 
-// ── Schema overview ───────────────────────────────────────────────────────────
+//  Schema overview 
 //
 //  guild_settings          (1 global table, 1 row per guild)
 //    All per-guild config: prefix, log/welcome channels, captcha config,
@@ -18,13 +18,13 @@
 //
 //  user_settings           intentionally omitted — not yet needed.
 //
-// ─────────────────────────────────────────────────────────────────────────────
+// 
 
-// ── Lifecycle ─────────────────────────────────────────────────────────────────
+//  Lifecycle 
 SQLite::Database init_database();
 void             create_tables(SQLite::Database& db);
 
-// ── Guild row ─────────────────────────────────────────────────────────────────
+//  Guild row 
 
 struct GuildSettings {
     dpp::snowflake guild_id{0};
@@ -62,7 +62,7 @@ void delete_guild(dpp::snowflake guild_id, SQLite::Database& db);
 std::optional<GuildSettings> get_guild_settings(dpp::snowflake guild_id,
                                                   SQLite::Database& db);
 
-// ── Feature flags ─────────────────────────────────────────────────────────────
+//  Feature flags 
 
 // Enable or disable a feature for a guild.
 // feature must be one of: "captcha", "chat", "github", "moderation", "phone", "automod"
@@ -72,7 +72,7 @@ void set_feature(dpp::snowflake guild_id, const std::string& feature,
 bool get_feature(dpp::snowflake guild_id, const std::string& feature,
                  SQLite::Database& db);
 
-// ── Log flags ─────────────────────────────────────────────────────────────────
+//  Log flags 
 // A single INTEGER column (log_flags) stores 3 sub-flags via bit manipulation.
 
 constexpr int LOG_FLAG_MODLOGS   = 1 << 0; // bit 0 — moderation action logs
@@ -91,7 +91,7 @@ inline bool has_log_flag(int log_flags, int flag_bit) {
     return (log_flags & flag_bit) != 0;
 }
 
-// ── Captcha config ────────────────────────────────────────────────────────────
+//  Captcha config 
 // Stored as columns on the guild_settings row (no separate table).
 
 void set_captcha_config(dpp::snowflake guild_id, dpp::snowflake channel_id,
@@ -107,7 +107,7 @@ struct CaptchaConfig {
 // Returns CaptchaConfig. All snowflakes are 0 if the guild has no captcha config.
 CaptchaConfig get_captcha_config(dpp::snowflake guild_id, SQLite::Database& db);
 
-// ── Per-guild moderation cases ────────────────────────────────────────────────
+//  Per-guild moderation cases 
 // Each guild that has moderation enabled gets its own table: mod_cases_<guild_id>
 // This means queries never touch another guild's data.
 

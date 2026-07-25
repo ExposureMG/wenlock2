@@ -1,5 +1,8 @@
 #pragma once
 #include "handler.hpp"
+#include "integrations/database.hpp"
+
+extern SQLite::Database& get_db();
 
 inline Command create_kick_command() {
     return Command{
@@ -10,6 +13,11 @@ inline Command create_kick_command() {
             {"reason", {dpp::co_string, "Reason for the kick",  false}}
         },
         .handler = [](const dpp::slashcommand_t& event) {
+            if (!get_feature(event.command.guild_id, "moderation", get_db())) {
+                event.reply(dpp::message("❌ The **moderation** feature is disabled on this server.").set_flags(dpp::m_ephemeral));
+                return;
+            }
+
             dpp::snowflake target_id = std::get<dpp::snowflake>(event.get_parameter("user"));
 
             std::string reason = "No reason provided";
@@ -19,7 +27,7 @@ inline Command create_kick_command() {
 
             event.thinking();
 
-            event.from->creator->user_get(target_id, [event, target_id, reason](const dpp::confirmation_callback_t& cb) {
+            event.owner->user_get(target_id, [event, target_id, reason](const dpp::confirmation_callback_t& cb) {
                 std::string display_name = std::to_string(target_id);
                 std::string avatar_url;
 
@@ -29,7 +37,7 @@ inline Command create_kick_command() {
                     avatar_url   = u.get_avatar_url();
                 }
 
-                event.from->creator->guild_member_kick(
+                event.owner->guild_member_kick(
                     event.command.guild_id,
                     target_id,
                     [event, display_name, avatar_url, reason](const dpp::confirmation_callback_t& kick_cb) {

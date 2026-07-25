@@ -11,6 +11,17 @@ inline Command create_captcha_verify_command(SQLite::Database& db, std::mutex& d
         .description = "Get your personal CAPTCHA link and verify access",
         .parameters = {},
         .handler = [&db, &db_mutex](const dpp::slashcommand_t& event) {
+            // Feature flag check
+            {
+                std::lock_guard<std::mutex> lock(db_mutex);
+                if (!get_feature(event.command.guild_id, "captcha", db)) {
+                    event.reply(dpp::message(
+                        "❌ The **captcha** feature is disabled on this server."
+                    ).set_flags(dpp::m_ephemeral));
+                    return;
+                }
+            }
+
             // Fetch config under lock — quick read, released immediately
             CaptchaConfig config;
             {

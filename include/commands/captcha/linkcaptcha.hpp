@@ -13,6 +13,17 @@ inline Command create_linkcaptcha_command(SQLite::Database& db, std::mutex& db_m
             {"role",    {dpp::co_role,    "The role to grant users on successful verification", true}}
         },
         .handler = [&db, &db_mutex](const dpp::slashcommand_t& event) {
+            // Feature flag check
+            {
+                std::lock_guard<std::mutex> lock(db_mutex);
+                if (!get_feature(event.command.guild_id, "captcha", db)) {
+                    event.reply(dpp::message(
+                        "❌ The **captcha** feature is disabled on this server."
+                    ).set_flags(dpp::m_ephemeral));
+                    return;
+                }
+            }
+
             // Require Manage Server permission
             if (!event.command.get_resolved_permission(event.command.usr.id).can(dpp::p_manage_guild)) {
                 event.reply(dpp::message(

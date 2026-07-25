@@ -1,5 +1,8 @@
 #pragma once
 #include "handler.hpp"
+#include "integrations/database.hpp"
+
+extern SQLite::Database& get_db();
 
 inline Command create_role_command() {
     return Command{
@@ -11,6 +14,11 @@ inline Command create_role_command() {
             {"action", {dpp::co_string, "\"add\" or \"remove\"",          true}}
         },
         .handler = [](const dpp::slashcommand_t& event) {
+            if (!get_feature(event.command.guild_id, "moderation", get_db())) {
+                event.reply(dpp::message("❌ The **moderation** feature is disabled on this server.").set_flags(dpp::m_ephemeral));
+                return;
+            }
+
             dpp::snowflake target_id = std::get<dpp::snowflake>(event.get_parameter("user"));
             dpp::snowflake role_id   = std::get<dpp::snowflake>(event.get_parameter("role"));
 
@@ -32,7 +40,7 @@ inline Command create_role_command() {
 
             event.thinking();
 
-            event.from->creator->user_get(target_id, [event, target_id, role_id, action](const dpp::confirmation_callback_t& cb) {
+            event.owner->user_get(target_id, [event, target_id, role_id, action](const dpp::confirmation_callback_t& cb) {
                 std::string display_name = std::to_string(target_id);
                 std::string avatar_url;
 
@@ -81,11 +89,11 @@ inline Command create_role_command() {
                 };
 
                 if (action == "add") {
-                    event.from->creator->guild_member_add_role(
+                    event.owner->guild_member_add_role(
                         event.command.guild_id, target_id, role_id, finish
                     );
                 } else {
-                    event.from->creator->guild_member_delete_role(
+                    event.owner->guild_member_delete_role(
                         event.command.guild_id, target_id, role_id, finish
                     );
                 }

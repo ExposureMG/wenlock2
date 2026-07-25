@@ -13,17 +13,17 @@ extern SQLite::Database& get_db();
 void register_events(dpp::cluster& bot, CommandManager& cmd_manager,
                      std::mutex& db_mutex) {
 
-    // ── Ready ─────────────────────────────────────────────────────────────────
+    //  Ready 
     bot.on_ready([](const dpp::ready_t&) {
         Log::Info("Bot is online. Commands are NOT being registered (use --register).");
     });
 
-    // ── Slash commands ────────────────────────────────────────────────────────
+    //  Slash commands 
     bot.on_slashcommand([&cmd_manager](const dpp::slashcommand_t& event) {
         cmd_manager.handle_command(event);
     });
 
-    // ── Message create: captcha channel auto-delete & automod chat filter ──────
+    //  Message create: captcha channel auto-delete & automod chat filter 
     bot.on_message_create([&bot, &db_mutex](const dpp::message_create_t& event) {
         if (event.msg.author.is_bot()) return;
 
@@ -82,7 +82,7 @@ void register_events(dpp::cluster& bot, CommandManager& cmd_manager,
         }
     });
 
-    // ── Button clicks ─────────────────────────────────────────────────────────
+    //  Button clicks 
     bot.on_button_click([&bot, &db_mutex](const dpp::button_click_t& event) {
 
         if (event.custom_id == "start_verify_button") {
@@ -186,7 +186,7 @@ void register_events(dpp::cluster& bot, CommandManager& cmd_manager,
         }
     });
 
-    // ── Select menus ──────────────────────────────────────────────────────────
+    //  Select menus 
     bot.on_select_click([](const dpp::select_click_t& event) {
 
         if (event.custom_id == "test_dropdown") {
@@ -245,4 +245,22 @@ void register_events(dpp::cluster& bot, CommandManager& cmd_manager,
             event.edit_original_response(dpp::message(embed));
         }
     });
+
+    //  Guild create (bot joins or guild becomes available) 
+    bot.on_guild_create([&bot, &cmd_manager, &db_mutex](const dpp::guild_create_t& event) {
+        {
+            std::lock_guard<std::mutex> lock(db_mutex);
+            init_guild(event.created.id, get_db());
+        }
+        cmd_manager.register_commands(bot, event.created.id);
+        Log::Info("Initialized database settings and registered commands for guild: {}", event.created.id);
+    });
+
+    //  Guild delete (bot leaves or guild deleted) 
+    bot.on_guild_delete([&db_mutex](const dpp::guild_delete_t& event) {
+        std::lock_guard<std::mutex> lock(db_mutex);
+        delete_guild(event.deleted.id, get_db());
+        Log::Info("Removed database settings and mod table for guild: {}", event.deleted.id);
+    });
 }
+
