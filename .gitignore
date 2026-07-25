@@ -17,3 +17,5 @@ CMakeUserPresets.json
 CPackConfig.cmake
 CPackSourceConfig.cmake
 db/
+
+*.log
